@@ -5,6 +5,14 @@ import {REVISION} from './assets/three.module.min.js'
 assert.equal(REVISION,'170')
 const html=readFileSync('index.html','utf8')
 const css=readFileSync('style.css','utf8')
+const header=html.match(/<header>[\s\S]*?<\/header>/)[0]
+assert.match(header,/<select id="language"/)
+const languages=[...header.matchAll(/<option lang="(\w+)" value="\1">/g)].map(([,lang])=>lang)
+assert.deepEqual(languages,['en','mr','hi'])
+for(const [element] of html.matchAll(/<[^>]+data-(?:mr|hi)=[^>]*>/g)){
+  assert.match(element,/data-mr="[^"]+"/)
+  assert.match(element,/data-hi="[^"]+"/)
+}
 for(const [,target] of html.matchAll(/href="#([^"]+)"/g)){
   assert(html.includes('id="'+target+'"'), target)
 }
@@ -26,7 +34,7 @@ import {createImplant,createTooth,renderImplant} from './implant.js'
 
 const procedures=groups.flatMap(group=>group.rows)
 assert.equal(procedures.length,29)
-for(const [i,lang] of ['en','mr','hi'].entries()){
+for(const [i,lang] of languages.entries()){
   const list=schedule(lang)
   const currency=new Intl.NumberFormat(lang+'-IN',{style:'currency',currency:'INR',maximumFractionDigits:0})
   for(const [price,name,unit] of procedures){

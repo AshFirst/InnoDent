@@ -1,6 +1,7 @@
 import {setupFees} from './fees.js'
 
-setupFees()
+const language=document.querySelector('#language')
+setupFees(language)
 const header=document.querySelector('header')
 const menu=document.querySelector('.menu')
 function toggleMenu(open) {
@@ -26,8 +27,9 @@ const book=document.querySelector('#book')
 const shortcut=book.cloneNode(true)
 shortcut.removeAttribute('id')
 shortcut.lastChild.textContent='Book a visit'
-shortcut.setAttribute('aria-label','Book a visit on WhatsApp')
-header.append(shortcut)
+shortcut.lastChild.dataset.mr='वेळ घ्या'
+shortcut.lastChild.dataset.hi='समय लें'
+document.querySelector('.header-actions').append(shortcut)
 const story=document.querySelector('.story')
 const marker=document.querySelector('#implant')
 const viewer=document.querySelector('.viewer')
@@ -36,6 +38,36 @@ const explainer=document.querySelector('.explainer')
 const explore=document.querySelector('.explore')
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 const tide=document.querySelector('.tide')
+const motion=document.querySelector('.motion')
+const assemble=document.querySelector('#assemble')
+let expanded=true,paused=reduced.matches
+const labels={
+  en:{language:'Language',menu:'Menu',nav:'Main',visit:'Plan your visit',assemble:'Assemble',separate:'Separate',pause:'Pause animation',play:'Play animation',tooth:'3D tooth',implant:'3D dental implant',rotate:'Drag or use the arrow keys to rotate.'},
+  mr:{language:'भाषा',menu:'मेनू',nav:'मुख्य',visit:'भेटीचे नियोजन',assemble:'जोडा',separate:'वेगळे करा',pause:'अ‍ॅनिमेशन थांबवा',play:'अ‍ॅनिमेशन सुरू करा',tooth:'3D दात',implant:'3D डेंटल इम्प्लांट',rotate:'फिरवण्यासाठी ओढा किंवा बाणांची बटणे वापरा.'},
+  hi:{language:'भाषा',menu:'मेन्यू',nav:'मुख्य',visit:'मिलने की जानकारी',assemble:'जोड़ें',separate:'अलग करें',pause:'ऐनिमेशन रोकें',play:'ऐनिमेशन चलाएँ',tooth:'3D दाँत',implant:'3D डेंटल इम्प्लांट',rotate:'घुमाने के लिए खींचें या तीर वाली कुंजियाँ दबाएँ।'}
+}
+function labelModel(){
+  const text=labels[language.value]
+  motion.setAttribute('aria-label',paused?text.play:text.pause)
+  assemble.textContent=expanded?text.assemble:text.separate
+  viewer.setAttribute('aria-label',`${story.classList.contains('light')?text.implant:text.tooth}. ${text.rotate}`)
+}
+const translated=document.querySelectorAll('[data-mr]')
+for(const el of translated) el.dataset.en=el.textContent
+function changeLanguage(){
+  const lang=language.value
+  const text=labels[lang]
+  document.documentElement.lang=lang
+  for(const el of translated) el.textContent=el.dataset[lang]
+  language.setAttribute('aria-label',text.language)
+  menu.setAttribute('aria-label',text.menu)
+  document.querySelector('#nav').setAttribute('aria-label',text.nav)
+  document.querySelector('#visit').setAttribute('aria-label',text.visit)
+  shortcut.setAttribute('aria-label',lang==='en'?'Book a visit on WhatsApp':book.textContent)
+  labelModel()
+}
+language.addEventListener('change',changeLanguage)
+changeLanguage()
 const set=(name,value)=>story.style.setProperty('--'+name,value)
 const ease=(x,start,end)=>{
   const t=Math.min(1,Math.max(0,(x-start)/(end-start)))
@@ -75,8 +107,10 @@ function pose(p){
   explainer.inert=entry===0
   header.classList.toggle('scrolled',exit>.92)
   header.classList.toggle('light',light)
-  story.classList.toggle('light',light)
-  viewer.setAttribute('aria-label',`3D ${light?'dental implant':'tooth'}. Drag or use the arrow keys to rotate.`)
+  if(story.classList.contains('light')!==light){
+    story.classList.toggle('light',light)
+    labelModel()
+  }
 }
 window.addEventListener('resize',scrollScene)
 window.addEventListener('scroll',scrollScene,{passive:true})
@@ -88,11 +122,9 @@ async function setupModel(){
   if(!ctx) return
   const {createImplant,createTooth,renderImplant}=await import('./implant.js')
   const tooth=createTooth(),implant=createImplant()
-  const motion=document.querySelector('.motion')
-  const assemble=document.querySelector('#assemble')
   let output,depth,request,previous=0,elapsed=0
   let spin=0,tilt=.34,velocity=0,pan=0,aim=0,split=1
-  let expanded=true,dragging=false,paused=reduced.matches,visible=false
+  let dragging=false,visible=false
 
   queue=()=>{
     if(visible && !request) request=requestAnimationFrame(frame)
@@ -136,7 +168,8 @@ async function setupModel(){
     if(moving || split!==goal || progress!==target) queue()
   }
   function measure(){
-    const size=Math.min(960,Math.round(viewer.clientWidth*Math.max(1.3,devicePixelRatio)))
+    const density=Math.min(1.75,Math.max(1.3,devicePixelRatio))
+    const size=Math.min(960,Math.round(viewer.clientWidth*density))
     if(!size || size===canvas.width && output) return
     canvas.width=canvas.height=size
     output=ctx.createImageData(size,size)
@@ -146,7 +179,7 @@ async function setupModel(){
   function setPaused(value){
     paused=value
     velocity=0
-    motion.setAttribute('aria-label',paused?'Play animation':'Pause animation')
+    labelModel()
     motion.querySelector('use').setAttribute('href',paused?'#play':'#pause')
     story.classList.toggle('paused',paused)
     queue()
@@ -154,7 +187,7 @@ async function setupModel(){
   motion.onclick=()=>setPaused(!paused)
   assemble.onclick=()=>{
     expanded=!expanded
-    assemble.textContent=expanded?'Assemble':'Separate'
+    labelModel()
     queue()
   }
   story.onpointermove=e=>{
