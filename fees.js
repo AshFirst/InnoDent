@@ -94,12 +94,11 @@ export function schedule(lang) {
       </details>`).join('')
 }
 
-export function setupFees(){
+export function setupFees(language){
   const title=document.querySelector('#fee-heading')
   const fees=document.querySelector('#fees')
   const consult=document.querySelector('#consult')
   const notice=document.querySelector('#notice')
-  const languages=document.querySelectorAll('.languages button')
   function show(lang){
     const opened=[...fees.querySelectorAll('details')].map(group=>group.open)
     title.lang=fees.lang=notice.lang=consult.lang=lang
@@ -109,10 +108,9 @@ export function setupFees(){
     notice.textContent=copy[lang][4]
     fees.innerHTML=schedule(lang)
     fees.querySelectorAll('details').forEach((group,i)=>group.open=opened[i] ?? false)
-    for(const button of languages) button.setAttribute('aria-pressed',button.lang===lang)
   }
-  for (const button of languages) button.onclick=()=>show(button.lang)
-  show('en')
+  language.addEventListener('change',()=>show(language.value))
+  show(language.value)
   document.querySelector('#implant-fees').onclick=()=>{
     for(const group of fees.querySelectorAll('details')) group.open=group.id==='implant-group'
   }
