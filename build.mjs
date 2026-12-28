@@ -1,5 +1,5 @@
 // Single-file preview for browsers that block ES module imports from file://.
-import {readFileSync,writeFileSync} from 'node:fs'
+import {readFileSync, writeFileSync, mkdirSync} from 'node:fs'
 const text=path=>readFileSync(path,'utf8')
 const data=(type,content)=>'data:'+type+';base64,'+Buffer.from(content).toString('base64')
 const css=text('style.css').replace(/url\((assets\/[^)]+\.woff2)\)/g,(_,file)=>'url('+data('font/woff2',readFileSync(file))+')')
@@ -13,4 +13,5 @@ const page=text('index.html')
   .replace(/src="(assets\/[^"]+\.webp)"/g,(_,file)=>'src="'+data('image/webp',readFileSync(file))+'"')
   .replace('<script type="module" src="main.js"></script>',()=>'<script type="module">\n'+script+'</script>')
   .replace('</html>',()=>'<!--\n'+licenses+'\n-->\n</html>')
-writeFileSync('preview.html',page)
+mkdirSync('public', {recursive: true})
+writeFileSync('public/index.html', page)
