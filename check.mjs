@@ -22,7 +22,7 @@ assert.match(contact.searchParams.get('text'),/question/)
 assert(!html.replaceAll('https://wa.me'+booking.pathname,'').includes(booking.pathname.slice(-10)))
 
 import {groups,schedule} from './fees.js'
-import {createImplant,renderImplant} from './implant.js'
+import {createImplant,createTooth,renderImplant} from './implant.js'
 
 const procedures=groups.flatMap(group=>group.rows)
 assert.equal(procedures.length,29)
@@ -37,6 +37,12 @@ for(const [i,lang] of ['en','mr','hi'].entries()){
 const model=createImplant()
 const frame={width:164,height:200,data:new Uint8ClampedArray(164*200*4)}
 const depth=new Float32Array(frame.width*frame.height)
+const tooth=createTooth()
+renderImplant(tooth,frame,depth,.34,.22,-.38,0,0,1.1)
+const first=frame.data.slice()
+assert(first.some((value,i)=>i%4===3 && value>0 && value<255))
+renderImplant(tooth,frame,depth,.34,1,-.38,0,0,1.1,2)
+assert(frame.data.some((value,i)=>value!==first[i]))
 for(const split of [0,1]){
   renderImplant(model,frame,depth,.3,.5,-.25,split)
   assert(depth.filter(Number.isFinite).length>1500)

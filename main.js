@@ -21,71 +21,134 @@ header.addEventListener('focusout',e=>{
   if(!header.contains(e.relatedTarget)) toggleMenu(false)
 })
 
-// Keep booking within reach after the main button scrolls away.
+// Keep booking within reach after the opening scene.
 const book=document.querySelector('#book')
 const shortcut=book.cloneNode(true)
 shortcut.removeAttribute('id')
 shortcut.lastChild.textContent='Book a visit'
 shortcut.setAttribute('aria-label','Book a visit on WhatsApp')
 header.append(shortcut)
-new IntersectionObserver(([entry])=>{
-  header.classList.toggle('scrolled',!entry.isIntersecting)
-},{rootMargin:'-'+header.offsetHeight+'px 0px 0px'}).observe(book)
-
+const story=document.querySelector('.story')
+const marker=document.querySelector('#implant')
 const viewer=document.querySelector('.viewer')
-const observer=new IntersectionObserver(([entry])=>{
-  if(entry.isIntersecting){
-    observer.disconnect()
-    setupModel().catch(error=>console.warn('Showing the static implant illustration.',error))
-  }
-},{rootMargin:'300px'})
-observer.observe(viewer)
+const hero=document.querySelector('.hero')
+const explainer=document.querySelector('.explainer')
+const explore=document.querySelector('.explore')
+const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+const tide=document.querySelector('.tide')
+const set=(name,value)=>story.style.setProperty('--'+name,value)
+const ease=(x,start,end)=>{
+  const t=Math.min(1,Math.max(0,(x-start)/(end-start)))
+  return t*t*(3-2*t)
+}
+
+for(let i=0;i<20;i++){
+  const path=document.createElementNS('http://www.w3.org/2000/svg','path')
+  path.setAttribute('d',`M-10 ${540+i*6} C450 ${800-i*16} 800 ${260+i*22} 1030 ${347+i*9} S1400 ${280+i*13} 1520 ${40+i*13}`)
+  tide.append(path)
+}
+
+let progress,travel,scan,queue,target
+function scrollScene(){
+  const amount=Math.max(0,Math.min(1,scrollY/marker.offsetTop))
+  target=reduced.matches ? Number(amount>=.5) : amount
+  if(target===progress) return
+  if(!queue || reduced.matches || Math.abs(target-progress)>.5) pose(target)
+  queue?.()
+}
+function pose(p){
+  if(progress===p) return
+  progress=p
+  travel=ease(p,.07,.88)
+  scan=ease(p,.27,.62)
+  const light=p>.48
+  const exit=ease(p,0,.27)
+  const entry=ease(p,.61,.93)
+  set('exit',exit)
+  set('entry',entry)
+  set('travel',travel)
+  set('scan',scan)
+  set('light',ease(p,.32,.69))
+  set('focus',ease(p,.15,.43)*(1-ease(p,.46,.73)))
+  set('beam',ease(scan,0,.19)*(1-ease(scan,.8,1)))
+  hero.inert=explore.inert=exit===1
+  explainer.inert=entry===0
+  header.classList.toggle('scrolled',exit>.92)
+  header.classList.toggle('light',light)
+  story.classList.toggle('light',light)
+  viewer.setAttribute('aria-label',`3D ${light?'dental implant':'tooth'}. Drag or use the arrow keys to rotate.`)
+}
+window.addEventListener('resize',scrollScene)
+window.addEventListener('scroll',scrollScene,{passive:true})
+scrollScene()
 
 async function setupModel(){
-  const {createImplant,renderImplant}=await import('./implant.js')
-  const parts=createImplant()
   const canvas=document.createElement('canvas')
   const ctx=canvas.getContext('2d')
   if(!ctx) return
-  const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+  const {createImplant,createTooth,renderImplant}=await import('./implant.js')
+  const tooth=createTooth(),implant=createImplant()
   const motion=document.querySelector('.motion')
   const assemble=document.querySelector('#assemble')
   let output,depth,request,previous=0,elapsed=0
-  let spin=.35,tilt=.34,split=1,expanded=true,dragging=false,paused=reduced.matches,visible=false
+  let spin=0,tilt=.34,velocity=0,pan=0,aim=0,split=1
+  let expanded=true,dragging=false,paused=reduced.matches,visible=false
 
-  function queue(){
+  queue=()=>{
     if(visible && !request) request=requestAnimationFrame(frame)
   }
   function frame(now){
     request=0
     if(!visible) return
-    const dt=Math.min(.055,(now-previous)/1000)
+    const dt=Math.min(.05,(now-previous)/1000)
     previous=now
+    // Soften wheel steps without taking over native scrolling or anchor links.
+    const delta=target-progress
+    pose(Math.abs(delta)<.001 ? target : progress+delta*(1-Math.exp(-dt*14)))
     const moving=!paused && !dragging
     if(moving){
       elapsed+=dt
-      spin+=dt*.63
+      spin+=velocity*dt
+      velocity*=Math.exp(-dt*5)
+      pan+=(aim-pan)*(1-Math.exp(-dt*5))
     }
     const goal=expanded?1:0
     split+=(goal-split)*(reduced.matches ? 1 : 1-Math.exp(-dt*6))
     if(Math.abs(goal-split)<.002) split=goal
-    renderImplant(parts,output,depth,tilt+Math.sin(elapsed*.85)*.055,spin,-.09,split,Math.sin(elapsed*1.5)*.022)
-    ctx.putImageData(output,0,0)
+
+    const wave=Math.sin(elapsed*1.45)
+    const attitude=tilt+.07*Math.sin(elapsed*.78)
+    const angle=spin+pan+travel*Math.PI*2+.22-2.9*Math.exp(-elapsed*4)*(reduced.matches?0:1)
+    const size=canvas.width
+    const cut=Math.round(size*scan)
+    // Draw each side of the moving scan line with its own depth buffer pass.
+    if(cut<size){
+      const yaw=angle+.38*Math.sin(elapsed*.68)
+      renderImplant(tooth,output,depth,attitude,yaw,-.38+.07*wave+.27*travel,0,.017*wave,1.1,elapsed)
+      ctx.putImageData(output,0,0,0,cut,size,size-cut)
+    }
+    if(cut>0){
+      renderImplant(implant,output,depth,attitude,angle+elapsed*.45,-.11,split*ease(progress,.59,.96),.012*wave)
+      ctx.putImageData(output,0,0,0,0,size,cut)
+    }
     if(!canvas.isConnected) viewer.replaceChildren(canvas)
-    if(moving || split!==goal) queue()
+    tide.style.setProperty('--wave',wave)
+    if(moving || split!==goal || progress!==target) queue()
   }
   function measure(){
-    // Keep pixel cost bounded on high-density screens.
-    canvas.height=Math.min(800,Math.round(viewer.clientHeight*Math.max(1.35,devicePixelRatio)))
-    canvas.width=Math.round(canvas.height*.82)
-    output=ctx.createImageData(canvas.width,canvas.height)
-    depth=new Float32Array(output.width*output.height)
+    const size=Math.min(960,Math.round(viewer.clientWidth*Math.max(1.3,devicePixelRatio)))
+    if(!size || size===canvas.width && output) return
+    canvas.width=canvas.height=size
+    output=ctx.createImageData(size,size)
+    depth=new Float32Array(size*size)
     queue()
   }
   function setPaused(value){
     paused=value
+    velocity=0
     motion.setAttribute('aria-label',paused?'Play animation':'Pause animation')
     motion.querySelector('use').setAttribute('href',paused?'#play':'#pause')
+    story.classList.toggle('paused',paused)
     queue()
   }
   motion.onclick=()=>setPaused(!paused)
@@ -94,18 +157,32 @@ async function setupModel(){
     assemble.textContent=expanded?'Assemble':'Separate'
     queue()
   }
+  story.onpointermove=e=>{
+    if(e.pointerType==='mouse' && !dragging) aim=(e.clientX/innerWidth-.5)*.43
+  }
+  story.onpointerleave=()=>{aim=0}
+  let lastX,lastY
   viewer.onpointerdown=e=>{
+    if(!e.isPrimary) return
     viewer.setPointerCapture(e.pointerId)
+    lastX=e.clientX
+    lastY=e.clientY
     dragging=true
+    velocity=0
   }
   viewer.onlostpointercapture=()=>{dragging=false;queue()}
   function rotate(dx,dy){
     spin+=dx
-    tilt=Math.max(-1.45,Math.min(1.45,tilt+dy))
+    tilt=Math.max(-1.35,Math.min(1.35,tilt+dy))
     queue()
   }
   viewer.onpointermove=e=>{
-    if(viewer.hasPointerCapture(e.pointerId)) rotate(e.movementX*.016,e.movementY*.012)
+    if(!viewer.hasPointerCapture(e.pointerId)) return
+    const dx=e.clientX-lastX
+    velocity=paused?0:Math.max(-5,Math.min(5,dx*.4))
+    rotate(dx*.014,(e.clientY-lastY)*.01)
+    lastX=e.clientX
+    lastY=e.clientY
   }
   viewer.onkeydown=e=>{
     const change={ArrowLeft:[-.2,0],ArrowRight:[.2,0],ArrowUp:[0,-.15],ArrowDown:[0,.15]}[e.key]
@@ -114,15 +191,16 @@ async function setupModel(){
       rotate(...change)
     }
   }
-  reduced.onchange=()=>setPaused(reduced.matches)
+  reduced.onchange=()=>{scrollScene();setPaused(reduced.matches)}
   setPaused(paused)
   viewer.tabIndex=0
   viewer.role='group'
-  viewer.setAttribute('aria-label','3D dental implant. Drag or use the arrow keys to rotate it.')
   measure()
+  story.classList.add('ready')
   new ResizeObserver(measure).observe(viewer)
   new IntersectionObserver(([entry])=>{
     visible=entry.isIntersecting
     queue()
-  }).observe(viewer)
+  }).observe(story)
 }
+setupModel().catch(error=>console.warn('Showing the static dental illustration.',error))
