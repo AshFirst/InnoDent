@@ -1,0 +1,16 @@
+// Single-file preview for browsers that block ES module imports from file://.
+import {readFileSync,writeFileSync} from 'node:fs'
+const text=path=>readFileSync(path,'utf8')
+const data=(type,content)=>'data:'+type+';base64,'+Buffer.from(content).toString('base64')
+const css=text('style.css').replace(/url\((assets\/[^)]+\.woff2)\)/g,(_,file)=>'url('+data('font/woff2',readFileSync(file))+')')
+const implant=text('implant.js').replace('./assets/three.module.min.js',data('text/javascript',readFileSync('assets/three.module.min.js')))
+const script=text('main.js')
+  .replace('./fees.js',data('text/javascript',text('fees.js')))
+  .replace('./implant.js',data('text/javascript',implant))
+const licenses=['inter','noto','three'].map(name=>text('assets/'+name+'-license.txt')).join('\n')
+const page=text('index.html')
+  .replace('<link rel="stylesheet" href="style.css">',()=>'<style>\n'+css+'</style>')
+  .replace(/src="(assets\/[^"]+\.webp)"/g,(_,file)=>'src="'+data('image/webp',readFileSync(file))+'"')
+  .replace('<script type="module" src="main.js"></script>',()=>'<script type="module">\n'+script+'</script>')
+  .replace('</html>',()=>'<!--\n'+licenses+'\n-->\n</html>')
+writeFileSync('preview.html',page)
